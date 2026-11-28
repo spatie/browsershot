@@ -1148,12 +1148,19 @@ class Browsershot
 
     protected function getWindowsEnv(): array
     {
-        return [
+        $env = [
             'LOCALAPPDATA' => getenv('LOCALAPPDATA'),
             'Path' => getenv('Path'),
             'SystemRoot' => getenv('SystemRoot'),
             'USERPROFILE' => getenv('USERPROFILE'),
         ];
+
+        if ($this->nodeModulePath) {
+            $env['NODE_PATH'] = $this->nodeModulePath;
+        }
+
+        // Windows environment variable names are case-insensitive, so PATH replaces Path
+        return array_merge(array_diff_ukey($env, $this->nodeEnvVars, 'strcasecmp'), $this->nodeEnvVars);
     }
 
     protected function getFullCommand(array $command): array|string
