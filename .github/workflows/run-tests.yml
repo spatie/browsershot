@@ -98,7 +98,7 @@ jobs:
                   tools: composer:v2
 
             - name: Install dependencies
-              run: composer update --with="pestphp/pest:^4.0" --prefer-dist --no-interaction
+              run: composer update --prefer-dist --no-interaction
 
             - name: Test Node environment inheritance
-              run: vendor/bin/pest --group=node-environment
+              run: php vendor/bin/pest --group=node-environment
