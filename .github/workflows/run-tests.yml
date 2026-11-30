@@ -69,3 +69,36 @@ jobs:
 
             - name: Execute tests
               run: vendor/bin/pest
+
+    node-environment:
+        name: Node environment - ${{ matrix.os }}
+        runs-on: ${{ matrix.os }}
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, macos-latest]
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v7
+
+            - name: Setup Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version: '24'
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+                  extensions: mbstring, dom, fileinfo, exif
+                  coverage: none
+                  tools: composer:v2
+
+            - name: Install dependencies
+              run: composer update --prefer-dist --no-interaction
+
+            - name: Test Node environment inheritance
+              run: php vendor/bin/pest --group=node-environment
