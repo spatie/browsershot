@@ -1274,15 +1274,15 @@ it('throws on remote connection error', function () {
         ->toThrow(RemoteConnectionException::class, "Failed to connect to remote browser instance: `Error: Failed to fetch browser webSocket URL from http://127.0.0.1:{$port}/json/version: HTTP Not Found`");
 });
 
-it('passes the node environment variables to the node process', function () {
+it('passes the node environment variables to the node process', function (string $expected) {
     $value = Browsershot::html('Foo')
         ->setBinPath(__DIR__.'/fixtures/print-env.cjs')
-        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'some value'])
+        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => $expected])
         ->setOption('envName', 'BROWSERSHOT_TEST_VAR')
         ->bodyHtml();
 
-    expect($value)->toBe('some value');
-});
+    expect($value)->toBe($expected);
+})->with(['some value', 'spaces & "quotes" = value'])->group('node-environment');
 
 it('passes the node module path to the node process', function () {
     $value = Browsershot::html('Foo')
@@ -1292,7 +1292,39 @@ it('passes the node module path to the node process', function () {
         ->bodyHtml();
 
     expect($value)->toBe('/path/to/node_modules');
-});
+})->group('node-environment');
+
+it('lets the node environment override the node module path', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/print-env.cjs')
+        ->setNodeModulePath('/path/to/node_modules')
+        ->setNodeEnv(['NODE_PATH' => '/custom/node_modules'])
+        ->setOption('envName', 'NODE_PATH')
+        ->bodyHtml();
+
+    expect($value)->toBe('/custom/node_modules');
+})->group('node-environment');
+
+it('preserves the inherited environment when setting the node environment', function () {
+    $original = getenv('BROWSERSHOT_INHERITED_VAR');
+    $originalServer = $_SERVER;
+    putenv('BROWSERSHOT_INHERITED_VAR=inherited value');
+    $_SERVER['BROWSERSHOT_INHERITED_VAR'] = 'inherited value';
+
+    try {
+        $value = Browsershot::html('Foo')
+            ->setBinPath(__DIR__.'/fixtures/print-env.cjs')
+            ->setNodeModulePath('/path/to/node_modules')
+            ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'custom value'])
+            ->setOption('envName', 'BROWSERSHOT_INHERITED_VAR')
+            ->bodyHtml();
+
+        expect($value)->toBe('inherited value');
+    } finally {
+        putenv($original === false ? 'BROWSERSHOT_INHERITED_VAR' : "BROWSERSHOT_INHERITED_VAR={$original}");
+        $_SERVER = $originalServer;
+    }
+})->group('node-environment');
 
 it('adds the node environment to the windows process environment', function () {
     $browsershot = new class extends Browsershot
@@ -1313,4 +1345,4 @@ it('adds the node environment to the windows process environment', function () {
         ->toHaveKey('PATH', 'C:\custom')
         ->toHaveKey('NODE_PATH', '/path/to/node_modules')
         ->toHaveKey('NODE_ENV', 'production');
-});
+})->group('node-environment');
