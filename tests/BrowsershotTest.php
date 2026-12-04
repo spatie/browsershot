@@ -1326,6 +1326,28 @@ it('preserves the inherited environment when setting the node environment', func
     }
 })->group('node-environment');
 
+it('lets the browser environment options override the inherited environment', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'inherited value'])
+        ->setEnvironmentOptions(['BROWSERSHOT_TEST_VAR' => 'browser value'])
+        ->setOption('envName', 'BROWSERSHOT_TEST_VAR')
+        ->bodyHtml();
+
+    expect($value)->toBe('browser value');
+})->group('node-environment');
+
+it('lets the browser environment options override an inherited variable of another case on windows', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'inherited value'])
+        ->setEnvironmentOptions(['browsershot_test_var' => 'browser value'])
+        ->setOption('envName', 'BROWSERSHOT_TEST_VAR')
+        ->bodyHtml();
+
+    expect($value)->toBe('browser value');
+})->skip(PHP_OS_FAMILY !== 'Windows', 'Environment variable names are case-sensitive outside Windows')->group('node-environment');
+
 it('adds the node environment to the windows process environment', function () {
     $browsershot = new class extends Browsershot
     {
