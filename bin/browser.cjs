@@ -88,6 +88,24 @@ const loadPuppeteer = async () => {
     }
 };
 
+const getBrowserEnv = env => {
+    const inherited = { ...process.env };
+
+    // Environment variable names are case-insensitive on Windows, so an
+    // inherited variable set again under another case is dropped.
+    if (process.platform === 'win32') {
+        const names = Object.keys(env).map(name => name.toLowerCase());
+
+        for (const name of Object.keys(inherited)) {
+            if (names.includes(name.toLowerCase())) {
+                delete inherited[name];
+            }
+        }
+    }
+
+    return { ...inherited, ...env };
+};
+
 const callChrome = async pup => {
     let browser;
     let page;
@@ -139,10 +157,7 @@ const callChrome = async pup => {
                 executablePath: options.executablePath,
                 args: options.args || [],
                 pipe: options.pipe || false,
-                env: {
-                    ...process.env,
-                    ...(options.env || {})
-                },
+                env: getBrowserEnv(options.env || {}),
                 protocolTimeout: options.protocolTimeout ?? 30000,
             });
         }
