@@ -140,8 +140,8 @@ const callChrome = async pup => {
                 args: options.args || [],
                 pipe: options.pipe || false,
                 env: {
-                    ...(options.env || {}),
-                    ...process.env
+                    ...process.env,
+                    ...(options.env || {})
                 },
                 protocolTimeout: options.protocolTimeout ?? 30000,
             });
