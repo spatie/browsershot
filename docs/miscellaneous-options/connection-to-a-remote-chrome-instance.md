@@ -10,3 +10,35 @@ Browsershot::url('https://example.com')
    ->setRemoteInstance('1.2.3.4', 9222)
    ...
 ```
+
+## Connect with a browser WebSocket URL
+
+If your browser service gives you a complete browser-level Chrome DevTools Protocol URL, pass it to `setWSEndpoint()`. Keep the path and query string intact. The [Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections) shows where to obtain an authenticated endpoint.
+
+```php
+use Spatie\Browsershot\Browsershot;
+use Spatie\Browsershot\Exceptions\RemoteConnectionException;
+use Symfony\Component\Process\Exception\ProcessFailedException;
+
+$endpoint = getenv('CHROME_CDP_URL');
+
+if ($endpoint === false || $endpoint === '') {
+    throw new \RuntimeException('Set CHROME_CDP_URL to a browser WebSocket URL.');
+}
+
+try {
+    Browsershot::html('<!doctype html><h1>Remote Chrome</h1>')
+        ->setContentUrl('https://example.com/')
+        ->setWSEndpoint($endpoint)
+        ->writeOptionsToFile()
+        ->save('remote.png');
+} catch (ProcessFailedException | RemoteConnectionException) {
+    throw new \RuntimeException('Unable to capture the page with Chrome.');
+}
+```
+
+The endpoint may contain credentials. `writeOptionsToFile()` keeps it out of the child process arguments, and the example reports an error without logging the raw connection exception.
+
+`setContentUrl()` lets the remote browser render the supplied HTML without a shared filesystem. Relative assets still need to be reachable from Chrome. Browsershot closes the page it opened and disconnects, leaving the browser running.
+
+On Browsershot 5.1 or later, add `throwOnRemoteConnectionError()` to fail the job if the remote connection fails. The default behavior allows Browsershot to fall back to launching Chrome locally.
