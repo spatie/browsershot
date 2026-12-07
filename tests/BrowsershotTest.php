@@ -1330,6 +1330,86 @@ it('preserves the inherited environment when setting the node environment', func
     }
 })->group('node-environment');
 
+it('lets the browser environment options override the inherited environment', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'inherited value'])
+        ->setEnvironmentOptions(['BROWSERSHOT_TEST_VAR' => 'browser value'])
+        ->setOption('envName', 'BROWSERSHOT_TEST_VAR')
+        ->bodyHtml();
+
+    expect($value)->toBe('browser value');
+})->group('node-environment');
+
+it('preserves inherited browser variables with and without environment options', function (array $options) {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['BROWSERSHOT_INHERITED_VAR' => 'inherited value'])
+        ->setEnvironmentOptions($options)
+        ->setOption('envName', 'BROWSERSHOT_INHERITED_VAR')
+        ->bodyHtml();
+
+    expect($value)->toBe('inherited value');
+})->with([
+    'empty options' => [[]],
+    'custom options' => [['BROWSERSHOT_TEST_VAR' => 'browser value']],
+])->group('node-environment');
+
+it('preserves case-sensitive inherited browser variables outside windows', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'inherited value'])
+        ->setEnvironmentOptions(['browsershot_test_var' => 'browser value'])
+        ->setOption('envName', 'BROWSERSHOT_TEST_VAR')
+        ->bodyHtml();
+
+    expect($value)->toBe('inherited value');
+})->skip(PHP_OS_FAMILY === 'Windows', 'Environment variable names are case-insensitive on Windows')->group('node-environment');
+
+it('lets the browser environment options override an inherited variable of another case on windows', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['BROWSERSHOT_TEST_VAR' => 'inherited value'])
+        ->setEnvironmentOptions(['browsershot_test_var' => 'browser value'])
+        ->setOption('envName', 'BROWSERSHOT_TEST_VAR')
+        ->bodyHtml();
+
+    expect($value)->toBe('browser value');
+})->skip(PHP_OS_FAMILY !== 'Windows', 'Environment variable names are case-sensitive outside Windows')->group('node-environment');
+
+it('lets browser PATH override inherited Path on windows', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setNodeEnv(['Path' => getenv('PATH')])
+        ->setEnvironmentOptions(['PATH' => 'C:\\browsershot-browser'])
+        ->setOption('envName', 'Path')
+        ->bodyHtml();
+
+    expect($value)->toBe('C:\\browsershot-browser');
+})->skip(PHP_OS_FAMILY !== 'Windows', 'Environment variable names are case-sensitive outside Windows')->group('node-environment');
+
+it('preserves SystemRoot in the browser environment on windows', function () {
+    $value = Browsershot::html('Foo')
+        ->setBinPath(__DIR__.'/fixtures/launch-env.cjs')
+        ->setEnvironmentOptions(['BROWSERSHOT_TEST_VAR' => 'browser value'])
+        ->setOption('envName', 'SystemRoot')
+        ->bodyHtml();
+
+    expect($value)->not->toBeEmpty()->toBe(getenv('SystemRoot'));
+})->skip(PHP_OS_FAMILY !== 'Windows', 'SystemRoot is a Windows environment variable')->group('node-environment');
+
+it('can launch the browser with and without environment options', function (array $options) {
+    $value = Browsershot::html('<p>Browser environment works</p>')
+        ->noSandbox()
+        ->setEnvironmentOptions($options)
+        ->bodyHtml();
+
+    expect($value)->toContain('<p>Browser environment works</p>');
+})->with([
+    'empty options' => [[]],
+    'custom options' => [['BROWSERSHOT_TEST_VAR' => 'browser value']],
+])->group('node-environment');
+
 it('adds the node environment to the windows process environment', function () {
     $browsershot = new class extends Browsershot
     {

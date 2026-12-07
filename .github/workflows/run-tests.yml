@@ -100,5 +100,8 @@ jobs:
             - name: Install dependencies
               run: composer update --prefer-dist --no-interaction
 
+            - name: Install Puppeteer
+              run: npm install puppeteer
+
             - name: Test Node environment inheritance
               run: php vendor/bin/pest --group=node-environment
