@@ -1,3 +1,17 @@
+## 5.5.4 - 2026-12-07
+
+### What's fixed
+
+Values passed to `setEnvironmentOptions()` now override inherited browser environment variables, including `LANG` and `TZ`. Variables that are not explicitly overridden remain available to the browser.
+
+On Windows, names are matched case-insensitively, so an explicit `PATH` also replaces inherited `Path`. Inherited variables such as `SystemRoot` are preserved. Linux and macOS keep case-sensitive variable names.
+
+Regression coverage checks the environment received by a spawned process and starts a real browser with empty and custom environment options on Windows and macOS, alongside the full Linux test matrix.
+
+Thanks to @manch1915 for the fix in https://github.com/spatie/browsershot/pull/995.
+
+**Full changelog**: https://github.com/spatie/browsershot/compare/5.5.3...5.5.4
+
 ## 5.5.3 - 2026-12-07
 
 ### What's Changed
@@ -58,6 +72,7 @@ For trusted HTML that intentionally loads local assets, explicitly opt in:
 Browsershot::html($html)
     ->allowLocalFileAccess()
     ->savePdf("invoice.pdf");
+
 
 
 
