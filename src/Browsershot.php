@@ -308,6 +308,11 @@ class Browsershot
             }
         }
 
+        // Chrome on Windows treats a one-letter scheme such as `c://` as a drive letter.
+        if (preg_match('/^[a-z][:|]/i', $url)) {
+            throw FileUrlNotAllowed::make();
+        }
+
         $this->url = $url;
         $this->html = '';
 
