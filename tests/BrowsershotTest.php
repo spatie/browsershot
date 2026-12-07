@@ -65,6 +65,9 @@ it('will not allow a file url', function (string $url) {
     'file:\\test',
     'view-source',
     'View-Source',
+    'c://Users/Public/x.txt',
+    'C://Users/Public/x.txt',
+    '  d://data/x.txt',
 ]);
 
 it('will not allow unsafe constructor urls', function (string $url) {
@@ -76,6 +79,7 @@ it('will not allow unsafe constructor urls', function (string $url) {
     'file:/etc/passwd',
     'view-source:file:///etc/passwd',
     'VIEW-SOURCE:https://example.com',
+    'c://Users/Public/x.txt',
     'not a valid url',
 ]);
 
