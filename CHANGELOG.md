@@ -1,3 +1,13 @@
+## 5.5.3 - 2026-12-07
+
+### What's Changed
+
+* Reject URLs with a single-letter scheme (such as `c://`), which Chrome on Windows treats as a drive letter, by @freekmurze in https://github.com/spatie/browsershot/pull/997
+
+Thanks to kian0417 for reporting this.
+
+**Full Changelog**: https://github.com/spatie/browsershot/compare/5.5.2...5.5.3
+
 ## 5.5.2 - 2026-11-30
 
 ### What's fixed
@@ -48,6 +58,7 @@ For trusted HTML that intentionally loads local assets, explicitly opt in:
 Browsershot::html($html)
     ->allowLocalFileAccess()
     ->savePdf("invoice.pdf");
+
 
 
 
