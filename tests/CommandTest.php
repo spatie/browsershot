@@ -30,6 +30,35 @@ it('can create a command to generate a screenshot', function () {
     ], $command);
 });
 
+it('can set screenshot quality to zero', function (string $type) {
+    $command = Browsershot::url('https://example.com')
+        ->setScreenshotType($type, 0)
+        ->createScreenshotCommand();
+
+    expect($command['options']['quality'] ?? null)->toBe(0);
+})->with(['jpeg', 'webp']);
+
+it('can override screenshot quality with a custom option', function (int $quality) {
+    $command = Browsershot::url('https://example.com')
+        ->setScreenshotType('jpeg', 0)
+        ->setOption('quality', $quality)
+        ->createScreenshotCommand();
+
+    expect($command['options']['quality'])->toBe($quality);
+})->with([0, 80]);
+
+it('omits quality when switching to PNG', function (int $quality) {
+    $browsershot = Browsershot::url('https://example.com')
+        ->setScreenshotType('jpeg', $quality)
+        ->setScreenshotType('png');
+
+    expect($browsershot->createScreenshotCommand()['options'])->not->toHaveKey('quality');
+
+    $browsershot->setScreenshotType('webp');
+
+    expect($browsershot->createScreenshotCommand()['options']['quality'])->toBe($quality);
+})->with([0, 80]);
+
 it('can create a command to generate a screenshot and omit the background', function () {
     $command = Browsershot::url('https://example.com')
         ->clip(100, 50, 600, 400)
