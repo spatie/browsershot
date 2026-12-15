@@ -891,11 +891,11 @@ class Browsershot
             $options['path'] = $targetPath;
         }
 
-        if ($this->screenshotQuality) {
-            $options['quality'] = $this->screenshotQuality;
-        }
-
         $command = $this->createCommand($url, 'screenshot', $options);
+
+        if (! is_null($this->screenshotQuality) && in_array($this->screenshotType, ['jpeg', 'webp'], true)) {
+            $command['options'] += ['quality' => $this->screenshotQuality];
+        }
 
         if (! $this->showScreenshotBackground) {
             $command['options']['omitBackground'] = true;
