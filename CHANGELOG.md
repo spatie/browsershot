@@ -1,3 +1,15 @@
+## 5.5.5 - 2026-12-15
+
+### What's fixed
+
+Passing `0` to `setScreenshotType('jpeg', 0)` or `setScreenshotType('webp', 0)` now sends quality zero to Puppeteer instead of using its default quality.
+
+Switching the same builder to PNG omits the unsupported quality option. Switching back to JPEG or WebP retains the selected quality. Screenshot defaults remain unchanged when no quality is supplied.
+
+Thanks to @manch1915 for the fix in https://github.com/spatie/browsershot/pull/998.
+
+**Full changelog**: https://github.com/spatie/browsershot/compare/5.5.4...5.5.5
+
 ## 5.5.4 - 2026-12-07
 
 ### What's fixed
@@ -120,7 +132,7 @@ Browser integration tests now use deterministic local HTTP fixtures. CI adds Pes
 ### What's Changed
 
 * Fix typo in sysctl configuration instructions by @intrepidws in https://github.com/spatie/browsershot/pull/979
-* Bump actions/checkout from 6 to 7 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/980
+* Bump actions/checkout from 6 to 7 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/980
 * Remove duplicate packages from installation instructions by @stephensamra in https://github.com/spatie/browsershot/pull/981
 * Fix temporary file cleanup when browser execution fails by @MohannadElemary in https://github.com/spatie/browsershot/pull/985
 
@@ -148,8 +160,8 @@ Browser integration tests now use deterministic local HTTP fixtures. CI adds Pes
 ### What's Changed
 
 * Update requirements.md by @colinmackinlay in https://github.com/spatie/browsershot/pull/973
-* Bump dependabot/fetch-metadata from 2.5.0 to 3.0.0 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/974
-* Bump dependabot/fetch-metadata from 3.0.0 to 3.1.0 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/976
+* Bump dependabot/fetch-metadata from 2.5.0 to 3.0.0 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/974
+* Bump dependabot/fetch-metadata from 3.0.0 to 3.1.0 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/976
 * feat: Use only request interception when needed by @kissifrot in https://github.com/spatie/browsershot/pull/975
 
 ### New Contributors
@@ -172,7 +184,7 @@ Browser integration tests now use deterministic local HTTP fixtures. CI adds Pes
 
 ### What's Changed
 
-* Bump dependabot/fetch-metadata from 2.4.0 to 2.5.0 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/968
+* Bump dependabot/fetch-metadata from 2.4.0 to 2.5.0 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/968
 * Fix #970: Block local file read bypasses via UNC paths and protocol-relative URLs by @freekmurze in https://github.com/spatie/browsershot/pull/972
 
 **Full Changelog**: https://github.com/spatie/browsershot/compare/5.2.0...5.2.1
@@ -199,7 +211,7 @@ Browser integration tests now use deterministic local HTTP fixtures. CI adds Pes
 ### What's Changed
 
 * Added Symfony 8 support to all symfony/* packages. by @thecaliskan in https://github.com/spatie/browsershot/pull/959
-* Bump actions/checkout from 5 to 6 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/960
+* Bump actions/checkout from 5 to 6 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/960
 
 **Full Changelog**: https://github.com/spatie/browsershot/compare/5.1.0...5.1.1
 
@@ -208,7 +220,7 @@ Browser integration tests now use deterministic local HTTP fixtures. CI adds Pes
 ### What's Changed
 
 * Fix: Properly escape Node and NPM binary paths (support paths containing spaces) by @salahhusa9 in https://github.com/spatie/browsershot/pull/958
-* Bump stefanzweifel/git-auto-commit-action from 6 to 7 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/949
+* Bump stefanzweifel/git-auto-commit-action from 6 to 7 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/949
 * feat: throwOnRemoteConnectionError  by @damiantw in https://github.com/spatie/browsershot/pull/956
 * tests: add tests for PHP 8.5 by @Chris53897 in https://github.com/spatie/browsershot/pull/957
 
@@ -224,12 +236,12 @@ Browser integration tests now use deterministic local HTTP fixtures. CI adds Pes
 
 ### What's Changed
 
-* Bump aglipanci/laravel-pint-action from 2.5 to 2.6 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/942
+* Bump aglipanci/laravel-pint-action from 2.5 to 2.6 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/942
 * Docs: Highlight node/npm binary example correctly by @duncanmcclean in https://github.com/spatie/browsershot/pull/944
 * Update issue template by @AlexVanderbist in https://github.com/spatie/browsershot/pull/946
 * Enable click with non-CSS selectors by @bessone in https://github.com/spatie/browsershot/pull/948
-* Bump actions/checkout from 4 to 5 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/945
-* Bump stefanzweifel/git-auto-commit-action from 5 to 6 by @dependabot[bot] in https://github.com/spatie/browsershot/pull/939
+* Bump actions/checkout from 4 to 5 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/945
+* Bump stefanzweifel/git-auto-commit-action from 5 to 6 by @dependabot\[bot\] in https://github.com/spatie/browsershot/pull/939
 
 ### New Contributors
 
@@ -482,7 +494,7 @@ Revert changes of 4.2.1 because PDFs do not render correctly anymore (see https:
 ### What's Changed
 
 * Bump aglipanci/laravel-pint-action from 2.3.0 to 2.3.1 by @dependabot in https://github.com/spatie/browsershot/pull/809
-* [Fix] Change `screenshotQuality` property type to integer by @orkhanahmadov in https://github.com/spatie/browsershot/pull/810
+* \[Fix\] Change `screenshotQuality` property type to integer by @orkhanahmadov in https://github.com/spatie/browsershot/pull/810
 
 **Full Changelog**: https://github.com/spatie/browsershot/compare/4.0.0...4.0.1
 
