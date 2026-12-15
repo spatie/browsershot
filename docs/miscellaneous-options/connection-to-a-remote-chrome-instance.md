@@ -13,7 +13,7 @@ Browsershot::url('https://example.com')
 
 ## Connect with a browser WebSocket URL
 
-If your browser service gives you a complete browser-level Chrome DevTools Protocol URL, pass it to `setWSEndpoint()`. Keep the path and query string intact. The [Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections) shows where to obtain an authenticated endpoint.
+If your browser service gives you a complete browser-level Chrome DevTools Protocol URL, pass it to `setWSEndpoint()`. Keep the path and query string intact. For a Chrome instance you manage, use the `webSocketDebuggerUrl` returned by `http://HOST:PORT/json/version`, as described in the [Puppeteer endpoint reference](https://pptr.dev/api/puppeteer.browser.wsendpoint).
 
 ```php
 use Spatie\Browsershot\Browsershot;
