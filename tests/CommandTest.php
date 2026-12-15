@@ -30,13 +30,21 @@ it('can create a command to generate a screenshot', function () {
     ], $command);
 });
 
-it('can set screenshot quality to zero', function (string $type) {
+it('leaves screenshot quality unset by default', function (string $type) {
     $command = Browsershot::url('https://example.com')
-        ->setScreenshotType($type, 0)
+        ->setScreenshotType($type)
         ->createScreenshotCommand();
 
-    expect($command['options']['quality'] ?? null)->toBe(0);
-})->with(['jpeg', 'webp']);
+    expect($command['options'])->not->toHaveKey('quality');
+})->with(['png', 'jpeg', 'webp']);
+
+it('can set screenshot quality', function (string $type, int $quality) {
+    $command = Browsershot::url('https://example.com')
+        ->setScreenshotType($type, $quality)
+        ->createScreenshotCommand();
+
+    expect($command['options']['quality'] ?? null)->toBe($quality);
+})->with(['jpeg', 'webp'])->with([0, 80, 100]);
 
 it('can override screenshot quality with a custom option', function (int $quality) {
     $command = Browsershot::url('https://example.com')
@@ -47,17 +55,26 @@ it('can override screenshot quality with a custom option', function (int $qualit
     expect($command['options']['quality'])->toBe($quality);
 })->with([0, 80]);
 
-it('omits quality when switching to PNG', function (int $quality) {
+it('omits quality when switching to PNG', function (string $type, int $quality) {
     $browsershot = Browsershot::url('https://example.com')
-        ->setScreenshotType('jpeg', $quality)
+        ->setScreenshotType($type, $quality)
         ->setScreenshotType('png');
 
     expect($browsershot->createScreenshotCommand()['options'])->not->toHaveKey('quality');
 
-    $browsershot->setScreenshotType('webp');
+    $browsershot->setScreenshotType($type === 'jpeg' ? 'webp' : 'jpeg');
 
     expect($browsershot->createScreenshotCommand()['options']['quality'])->toBe($quality);
-})->with([0, 80]);
+})->with(['jpeg', 'webp'])->with([0, 80]);
+
+it('replaces screenshot quality when switching formats', function () {
+    $command = Browsershot::url('https://example.com')
+        ->setScreenshotType('jpeg', 80)
+        ->setScreenshotType('webp', 0)
+        ->createScreenshotCommand();
+
+    expect($command['options']['quality'])->toBe(0);
+});
 
 it('can create a command to generate a screenshot and omit the background', function () {
     $command = Browsershot::url('https://example.com')
