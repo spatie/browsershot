@@ -4,6 +4,10 @@ on:
   release:
     types: [released]
 
+permissions:
+  # Commits the updated CHANGELOG.md back to main.
+  contents: write
+
 jobs:
   update:
     runs-on: ubuntu-latest
