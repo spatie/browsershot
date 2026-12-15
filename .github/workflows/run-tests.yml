@@ -31,12 +31,12 @@ jobs:
 
         steps:
             - name: Checkout code
-              uses: actions/checkout@v7
+              uses: actions/checkout@v7.0.1
               with:
                   persist-credentials: false
 
             - name: Setup Node
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: '24'
 
@@ -44,7 +44,7 @@ jobs:
               run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
             - name: Setup PHP
-              uses: shivammathur/setup-php@v2
+              uses: shivammathur/setup-php@2.40.0
               env:
                   IMAGICK_PATH: .
               with:
@@ -87,17 +87,17 @@ jobs:
 
         steps:
             - name: Checkout code
-              uses: actions/checkout@v7
+              uses: actions/checkout@v7.0.1
               with:
                   persist-credentials: false
 
             - name: Setup Node
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: '24'
 
             - name: Setup PHP
-              uses: shivammathur/setup-php@v2
+              uses: shivammathur/setup-php@2.40.0
               with:
                   php-version: '8.3'
                   extensions: mbstring, dom, fileinfo, exif
