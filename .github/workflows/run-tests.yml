@@ -2,9 +2,6 @@ name: Tests
 
 on: [push, pull_request]
 
-permissions:
-    contents: read
-
 jobs:
     test:
         runs-on: ${{ matrix.os }}
@@ -32,8 +29,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@v7.0.1
-              with:
-                  persist-credentials: false
 
             - name: Setup Node
               uses: actions/setup-node@v7.2.0
@@ -88,8 +83,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@v7.0.1
-              with:
-                  persist-credentials: false
 
             - name: Setup Node
               uses: actions/setup-node@v7.2.0
