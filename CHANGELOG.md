@@ -1,3 +1,35 @@
+## 5.6.0 - 2026-12-26
+
+This release contains security fixes. We recommend everyone to upgrade, especially when you render URLs or HTML that come from visitors.
+
+### What's fixed
+
+- Node is started directly, without a shell, on every platform. On Linux and macOS the options are passed through stdin, and temporary directories are only accessible by the user that runs PHP.
+- Navigation headers, POST data and credentials are only sent to the site that is being rendered.
+- POST data is URL encoded.
+- `disableRedirects()` also covers redirects by scripts and meta tags. `blockDomains()` also covers WebSockets and hostnames with a trailing dot.
+- Pages can not open new windows, or save downloads.
+- Every render in a remote Chrome uses its own browser context.
+- Collected console messages, page errors and requests are limited in size.
+
+### Behavior to be aware of
+
+- Logins that are already present in a remote Chrome are not used anymore. Pass the cookies with `useCookies()`.
+- Navigation headers and credentials are not sent after a redirect to another domain, such as from `example.com` to `www.example.com`.
+- When using `html()`, navigation headers and credentials need `setContentUrl()`.
+- `post()` only applies to the first request. Do not encode the values yourself.
+- `window.open()` does not work on a rendered page.
+- Downloads can be allowed with `setOption('downloadBehavior', [...])`.
+- `setIncludePath()` replaces environment variables such as `$PATH`, but does not support other shell syntax.
+- Classes that override the protected methods that build the command may need changes.
+- With `newHeadless()` or a remote Chrome, HTML passed to `html()` can be at most around 75 MB.
+
+Denying downloads requires Puppeteer 23.9 or higher. Blocking WebSockets requires Node 24 and Puppeteer 24.42 or higher, and does not work in a remote Chrome.
+
+See https://github.com/spatie/browsershot/pull/1001 for all changes.
+
+**Full changelog**: https://github.com/spatie/browsershot/compare/5.5.5...5.6.0
+
 ## 5.5.5 - 2026-12-15
 
 ### What's fixed
