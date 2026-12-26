@@ -196,6 +196,8 @@ Browsershot::url('https://example.com')
     ->save($pathToImage);
 ```
 
+WebSocket connections to these domains are only blocked with Node 24 and Puppeteer v24.42 or higher, and not in a [remote Chrome instance](/docs/browsershot/v4/miscellaneous-options/connection-to-a-remote-chrome-instance). Do not use this method to protect your internal network, but block internal addresses in the network of the server that runs Chrome.
+
 ## Waiting for lazy-loaded resources
 
 Some websites lazy-load additional resources via ajax or use webfonts, which might not be loaded in time for the screenshot. Using the `waitUntilNetworkIdle()` method you can tell Browsershot to wait for a period of 500 ms with no network activity before taking the screenshot, ensuring all additional resources are loaded.

@@ -11,3 +11,5 @@ Browsershot::url('https://example.com')
     ->post(['foo' => 'bar'])
    ...
 ```
+
+Browsershot encodes the names and values, so pass them as they are. Only the first request is a POST request. Images, scripts and frames on the page are requested as usual. When the site answers with a redirect that repeats the POST request on another domain, the request is blocked.

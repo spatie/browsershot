@@ -37,8 +37,10 @@ try {
 }
 ```
 
-The endpoint may contain credentials. `writeOptionsToFile()` keeps it out of the child process arguments, and the example reports an error without logging the raw connection exception.
+The endpoint may contain credentials. `writeOptionsToFile()` keeps it out of the child process arguments on every platform, and the example reports an error without logging the raw connection exception.
 
 `setContentUrl()` lets the remote browser render the supplied HTML without a shared filesystem. Relative assets still need to be reachable from Chrome. Browsershot closes the page it opened and disconnects, leaving the browser running.
+
+Every render uses its own browser context, like an incognito window. Cookies and logins that are already present in the remote browser are not used, and nothing is kept for the next render. Use `useCookies()` to pass the cookies that a page needs.
 
 On Browsershot 5.1 or later, add `throwOnRemoteConnectionError()` to fail the job if the remote connection fails. The default behavior allows Browsershot to fall back to launching Chrome locally.
