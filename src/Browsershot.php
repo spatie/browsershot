@@ -725,7 +725,7 @@ class Browsershot
             return base64_decode($encodedImage);
         }
 
-        $temporaryDirectory = (new TemporaryDirectory($this->tempPath))->create();
+        $temporaryDirectory = $this->createTemporaryDirectory();
 
         try {
             $this->save($temporaryDirectory->path('screenshot.png'));
@@ -1070,9 +1070,18 @@ class Browsershot
         return $command;
     }
 
+    protected function createTemporaryDirectory(): TemporaryDirectory
+    {
+        $temporaryDirectory = (new TemporaryDirectory($this->tempPath))->create();
+
+        chmod($temporaryDirectory->path(), 0700);
+
+        return $temporaryDirectory;
+    }
+
     protected function createTemporaryHtmlFile(): string
     {
-        $this->temporaryHtmlDirectory = (new TemporaryDirectory($this->tempPath))->create();
+        $this->temporaryHtmlDirectory = $this->createTemporaryDirectory();
 
         file_put_contents($temporaryHtmlFile = $this->temporaryHtmlDirectory->path('index.html'), $this->html);
 
@@ -1090,7 +1099,7 @@ class Browsershot
 
     protected function createTemporaryOptionsFile(string $command): string
     {
-        $this->temporaryOptionsDirectory = (new TemporaryDirectory($this->tempPath))->create();
+        $this->temporaryOptionsDirectory = $this->createTemporaryDirectory();
 
         file_put_contents($temporaryOptionsFile = $this->temporaryOptionsDirectory->path('command.js'), $command);
 
@@ -1112,9 +1121,11 @@ class Browsershot
         $this->chromiumResult = null;
 
         try {
-            $fullCommand = $this->getFullCommand($command);
-
-            $process = $this->isWindows() ? new Process($fullCommand, null, $this->getWindowsEnv()) : Process::fromShellCommandline($fullCommand);
+            $process = new Process(
+                command: $this->getFullCommand($command),
+                env: $this->isWindows() ? $this->getWindowsEnv() : $this->getUnixEnv(),
+                input: $this->passesOptionsThroughStdin() ? json_encode($command) : null,
+            );
 
             $process->setTimeout($this->timeout);
 
@@ -1168,63 +1179,103 @@ class Browsershot
         return array_merge(array_diff_ukey($env, $this->nodeEnvVars, 'strcasecmp'), $this->nodeEnvVars);
     }
 
-    protected function getFullCommand(array $command): array|string
+    protected function getUnixEnv(): array
+    {
+        $env = ['PATH' => $this->getExpandedIncludePath()];
+
+        // Asking npm for the global path is slow, so only do that when no path is given
+        if (! isset($this->nodeEnvVars['NODE_PATH'])) {
+            $env['NODE_PATH'] = $this->nodeModulePath
+                ? $this->expandEnvironmentVariables($this->nodeModulePath)
+                : $this->getGlobalNodeModulePath($env);
+        }
+
+        return array_merge($env, $this->nodeEnvVars);
+    }
+
+    protected function getExpandedIncludePath(): string
+    {
+        $directories = array_map(
+            fn (string $directory) => preg_replace('#^~(?=/|$)#', '$HOME', $directory),
+            explode(':', $this->includePath),
+        );
+
+        return $this->expandEnvironmentVariables(implode(':', $directories));
+    }
+
+    protected function getGlobalNodeModulePath(array $env): string
+    {
+        $npmCommand = $this->npmBinary
+            ? [...$this->getNodeCommand(), $this->expandEnvironmentVariables($this->npmBinary)]
+            : ['/usr/bin/env', 'npm'];
+
+        $process = new Process(command: [...$npmCommand, 'root', '-g'], env: $env);
+
+        $process->setTimeout($this->timeout);
+
+        $process->run();
+
+        return rtrim($process->getOutput());
+    }
+
+    protected function getNodeCommand(): array
     {
         $nodeBinary = $this->nodeBinary ?: 'node';
 
-        $binPath = $this->binPath ?: __DIR__.'/../bin/browser.cjs';
-
-        $optionsCommand = $this->getOptionsCommand(json_encode($command));
-
         if ($this->isWindows()) {
-            // on Windows we will let Symfony/process handle the command escaping
-            // by passing an array to the process instance
-            return [
-                $nodeBinary,
-                $binPath,
-                $optionsCommand,
-            ];
+            return [$nodeBinary];
         }
 
-        $setIncludePathCommand = "PATH={$this->includePath}";
-
-        $setNodePathCommand = $this->getNodePathCommand($nodeBinary);
-
-        $envVarsCommand = $this->buildEnvVarsCommand();
-
-        return
-            $setIncludePathCommand.' '
-            .$setNodePathCommand.' '
-            .$envVarsCommand.' '
-            .'"'.$nodeBinary.'" '
-            .escapeshellarg($binPath).' '
-            .$optionsCommand;
+        // PHP itself would look for the binary in its own path, `env` uses the include path
+        return ['/usr/bin/env', $this->expandEnvironmentVariables($nodeBinary)];
     }
 
-    protected function getNodePathCommand(string $nodeBinary): string
+    /**
+     * No shell is involved when starting a process, so variables such as `$PATH`
+     * in the configured paths have to be replaced here.
+     */
+    protected function expandEnvironmentVariables(string $value): string
     {
-        if ($this->nodeModulePath) {
-            return "NODE_PATH=\"{$this->nodeModulePath}\"";
-        }
-        if ($this->npmBinary) {
-            return "NODE_PATH=$(\"{$nodeBinary}\" \"{$this->npmBinary}\" root -g)";
-        }
+        // Matches both `$NAME` and `${NAME}`
+        return preg_replace_callback('/\$(\w+|\{\w+\})/', function (array $matches) {
+            $name = trim($matches[1], '{}');
 
-        return 'NODE_PATH=`npm root -g`';
+            $variable = $_ENV[$name] ?? getenv($name);
+
+            // PHP-FPM clears the environment by default, a shell would then use its own default path
+            if ($name === 'PATH' && ! $variable) {
+                return '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+            }
+
+            return (string) $variable;
+        }, $value);
+    }
+
+    protected function getFullCommand(array $command): array
+    {
+        return [
+            ...$this->getNodeCommand(),
+            $this->binPath ?: __DIR__.'/../bin/browser.cjs',
+            $this->getOptionsCommand(json_encode($command)),
+        ];
+    }
+
+    /**
+     * Command line arguments are visible to other users of the server. A custom
+     * script set with `setBinPath` may not read stdin, so it still gets an argument.
+     */
+    protected function passesOptionsThroughStdin(): bool
+    {
+        return ! $this->writeOptionsToFile && ! $this->binPath && ! $this->isWindows();
     }
 
     protected function getOptionsCommand(string $command): string
     {
         if ($this->writeOptionsToFile) {
-            $temporaryOptionsFile = $this->createTemporaryOptionsFile($command);
-            $command = "-f {$temporaryOptionsFile}";
+            return "-f {$this->createTemporaryOptionsFile($command)}";
         }
 
-        if ($this->isWindows()) {
-            return $command;
-        }
-
-        return escapeshellarg($command);
+        return $this->passesOptionsThroughStdin() ? '-' : $command;
     }
 
     protected function arraySet(array &$array, string $key, mixed $value): array
@@ -1251,20 +1302,6 @@ class Browsershot
         $array[array_shift($keys)] = $value;
 
         return $array;
-    }
-
-    protected function buildEnvVarsCommand(): string
-    {
-        if (empty($this->nodeEnvVars)) {
-            return '';
-        }
-
-        $parts = [];
-        foreach ($this->nodeEnvVars as $key => $value) {
-            $parts[] = $key.'='.escapeshellarg($value);
-        }
-
-        return implode(' ', $parts);
     }
 
     public function initialPageNumber(int $initialPage = 1): static

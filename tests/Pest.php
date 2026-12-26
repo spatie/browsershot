@@ -19,7 +19,7 @@ function testUrl(string $path = ''): string
         fclose($socket);
 
         $url = "http://{$address}";
-        $server = new Process([PHP_BINARY, '-S', $address, __DIR__.'/fixtures/router.php']);
+        $server = new Process([PHP_BINARY, '-S', $address, __DIR__.'/fixtures/router.php'], null, ['PHP_CLI_SERVER_WORKERS' => 4]);
         $server->start();
 
         register_shutdown_function(fn () => $server->stop());
@@ -28,6 +28,28 @@ function testUrl(string $path = ''): string
     }
 
     return $url.'/'.ltrim($path, '/');
+}
+
+/** The test server on another origin */
+function externalUrl(string $path = ''): string
+{
+    return str_replace('127.0.0.1', 'localhost', testUrl($path));
+}
+
+/** A page on the test server with the given html */
+function pageUrl(string $html): string
+{
+    return testUrl('page?html='.rawurlencode($html));
+}
+
+/** The requests the test server received for paths that start with the given path */
+function receivedRequests(string $path): array
+{
+    $lines = @file(__DIR__.'/temp/requests.log') ?: [];
+
+    $requests = array_map(fn (string $line) => json_decode($line, true), $lines);
+
+    return array_values(array_filter($requests, fn (array $request) => str_starts_with($request['path'], $path)));
 }
 
 function emptyTempDirectory(): void
