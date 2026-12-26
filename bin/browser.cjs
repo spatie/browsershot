@@ -1,6 +1,5 @@
 const fs = require('fs');
 const URL = require('url').URL;
-const URLParse = require('url').parse;
 
 if (typeof global.ReadableStream === 'undefined') {
     const {ReadableStream} = require("stream/web");
@@ -10,14 +9,20 @@ if (typeof global.ReadableStream === 'undefined') {
 const [, , ...args] = process.argv;
 
 /**
- * There are two ways for Browsershot to communicate with puppeteer:
- * - By giving a options JSON dump as an argument
- * - Or by providing a temporary file with the options JSON dump,
+ * There are three ways for Browsershot to communicate with puppeteer:
+ * - By writing an options JSON dump to stdin, the argument is then `-`
+ * - By providing a temporary file with the options JSON dump,
  *   the path to this file is then given as an argument with the flag -f
+ * - Or by giving an options JSON dump as an argument
  */
-const request = args[0].startsWith('-f ')
-    ? JSON.parse(fs.readFileSync(new URL(args[0].substring(3))))
-    : JSON.parse(args[0]);
+const readOptions = () => {
+    if (args[0] === '-') return fs.readFileSync(0);
+    if (args[0].startsWith('-f ')) return fs.readFileSync(new URL(args[0].substring(3)));
+
+    return args[0];
+};
+
+const request = JSON.parse(readOptions());
 
 const requestsList = [];
 
@@ -28,6 +33,30 @@ const consoleMessages = [];
 const failedRequests = [];
 
 const pageErrors = [];
+
+// The rendered page decides how much ends up in the lists above, and PHP has to
+// hold all of it in memory.
+const maxListEntries = 10000;
+const maxListBytes = 2 * 1024 * 1024;
+const listBytes = new Map();
+
+const truncate = (value, maxLength) => {
+    if (typeof value !== 'string' || value.length <= maxLength) return value;
+
+    // Do not cut a character in half, PHP cannot decode that.
+    return value.slice(0, maxLength).replace(/[\ud800-\udbff]$/, '');
+};
+
+// Adds an entry to one of the lists above, unless the list is full.
+const collect = (list, entry, maxStringLength = 10000) => {
+    const json = JSON.stringify(entry, (key, value) => truncate(value, maxStringLength));
+    const bytes = (listBytes.get(list) ?? 0) + Buffer.byteLength(json);
+
+    if (list.length >= maxListEntries || bytes > maxListBytes) return;
+
+    listBytes.set(list, bytes);
+    list.push(JSON.parse(json));
+};
 
 const getOutput = async (request, page = null) => {
     let output = {
@@ -106,17 +135,113 @@ const getBrowserEnv = env => {
     return { ...inherited, ...env };
 };
 
+const parseUrl = url => {
+    try {
+        return new URL(url);
+    } catch {
+        return null;
+    }
+};
+
+const isHttp = url => url?.protocol === 'http:' || url?.protocol === 'https:';
+
+const usesDefaultPort = url => url.port === '';
+
+// Whether a url belongs to the site that is being rendered.
+const isSameSite = url => {
+    const target = parseUrl(request.url);
+    const other = parseUrl(url);
+
+    if (!isHttp(target) || !isHttp(other)) return false;
+    if (target.origin === other.origin) return true;
+
+    // A site that redirects from http to https is still the same site.
+    const isUpgrade = target.protocol === 'http:' && other.protocol === 'https:';
+
+    return isUpgrade
+        && target.hostname === other.hostname
+        && usesDefaultPort(target)
+        && usesDefaultPort(other);
+};
+
+// `Example.com.` and `example.com` are the same host, just like `[::1]` and `::1`.
+const normalizeHostname = hostname => hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+
+// Request interception does not see WebSockets, so blocked domains are also
+// passed to Puppeteer. It needs the global URLPattern of Node 24 for that.
+const getBlocklist = domains => {
+    if (typeof URLPattern === 'undefined' || !Array.isArray(domains)) return undefined;
+
+    const isIpv6 = domain => domain.includes(':');
+
+    return domains
+        .map(normalizeHostname)
+        // Puppeteer does not start when a pattern is invalid.
+        .filter(domain => /^[a-z0-9._:-]+$/.test(domain))
+        .flatMap(domain => isIpv6(domain) ? [`[${domain}]`] : [domain, `${domain}.`])
+        .map(hostname => `*://${hostname}:*/*`);
+};
+
+/**
+ * `page.authenticate()` gives the credentials to every site that asks for them.
+ * This only gives them to the rendered site, and to a proxy.
+ */
+const authenticate = async (session, { username, password }) => {
+    const attempted = new Set();
+
+    // The page can be closed while a request is still being handled.
+    const send = (method, params) => session.send(method, params).catch(() => {});
+
+    session.on('Fetch.requestPaused', ({ requestId }) => send('Fetch.continueRequest', { requestId }));
+
+    session.on('Fetch.authRequired', ({ requestId, authChallenge }) => {
+        const isAllowed = authChallenge.source === 'Proxy' || isSameSite(authChallenge.origin);
+
+        const authChallengeResponse = isAllowed && !attempted.has(requestId)
+            ? { response: 'ProvideCredentials', username, password }
+            : { response: 'CancelAuth' };
+
+        attempted.add(requestId);
+
+        send('Fetch.continueWithAuth', { requestId, authChallengeResponse });
+    });
+
+    await session.send('Fetch.enable', { handleAuthRequests: true });
+};
+
+// The page keeps its origin and can do everything except opening new windows.
+const sandboxWithoutPopups = [
+    'sandbox',
+    'allow-downloads',
+    'allow-forms',
+    'allow-modals',
+    'allow-orientation-lock',
+    'allow-pointer-lock',
+    'allow-presentation',
+    'allow-same-origin',
+    'allow-scripts',
+    'allow-top-navigation',
+].join(' ');
+
+// Chrome closes the connection when a response that we provide is much larger.
+const maxResponseBytes = 70 * 1000 * 1000;
+
 const callChrome = async pup => {
     let browser;
+    let context;
     let page;
     let remoteInstance;
     const puppet = (pup || await loadPuppeteer());
     const options = request.options ?? {};
+    const downloadBehavior = options.downloadBehavior ?? { policy: 'deny' };
 
     const closeBrowser = async () => {
         if (!browser) return;
-        if (remoteInstance && page) {
-            await page.close();
+        if (context) {
+            await context.close();
         }
         await (remoteInstance ? browser.disconnect() : browser.close());
     };
@@ -155,14 +280,24 @@ const callChrome = async pup => {
                 headless: options.newHeadless ? true : 'shell',
                 acceptInsecureCerts: options.acceptInsecureCerts,
                 executablePath: options.executablePath,
-                args: options.args || [],
+                // A new window is not covered by the rules that are set on the page. Headless
+                // shell knows the argument, other builds of Chrome have a popup blocker.
+                args: ['--block-new-web-contents', ...(options.args || [])],
+                ignoreDefaultArgs: ['--disable-popup-blocking'],
+                downloadBehavior,
+                blocklist: getBlocklist(options.blockDomains),
                 pipe: options.pipe || false,
                 env: getBrowserEnv(options.env || {}),
                 protocolTimeout: options.protocolTimeout ?? 30000,
             });
         }
 
-        page = await browser.newPage();
+        if (remoteInstance) {
+            // Do not share cookies, storage and windows with other renders in the same browser.
+            context = await browser.createBrowserContext({ downloadBehavior });
+        }
+
+        page = await (context ?? browser).newPage();
 
         if (options.disableJavascript) {
             await page.setJavaScriptEnabled(false);
@@ -181,6 +316,7 @@ const callChrome = async pup => {
         let initialFileUrl = blockLocalFileAccess && request.url.startsWith('file:')
             ? new URL(request.url).href
             : null;
+        const initialFileContent = initialFileUrl ? fs.readFileSync(new URL(initialFileUrl)) : null;
 
         // The request listener captures URLs unconditionally (backing triggeredRequests()) and,
         // when interception is enabled, walks a set of rules that may abort/respond/continue
@@ -203,21 +339,46 @@ const callChrome = async pup => {
 
         const captureUrl = (req) => {
             if (!options.disableCaptureURLS) {
-                requestsList.push({ url: req.url() });
+                collect(requestsList, { url: req.url() });
             }
         };
 
+        // The first request of the main frame, so not a redirect or a later navigation.
+        let initialRequest;
+
+        // Whether the clicks, typing and scripts of the developer have started.
+        let isInteracting = false;
+
+        const isMainFrameNavigation = (req) => req.isNavigationRequest() && req.frame() === page.mainFrame();
+
         // Each rule below returns true if it terminated the request (via abort/respond/continue).
         // The listener walks them top-to-bottom and stops at the first match.
-        const blockLocalFile = (req) => {
-            if (!blockLocalFileAccess || !req.url().startsWith('file:')) return false;
 
-            // Only the initial main-frame navigation may read the temporary HTML file.
-            if (initialFileUrl === req.url() && req.isNavigationRequest() && req.frame() === page.mainFrame()) {
-                initialFileUrl = null;
-                return false;
+        // Only the initial main-frame navigation may read the temporary HTML file.
+        const respondWithInitialFile = (req) => {
+            if (initialFileUrl !== req.url() || !isMainFrameNavigation(req)) return false;
+
+            initialFileUrl = null;
+
+            // Headless shell blocks new windows by itself, so there Chrome can read a large file from disk.
+            const isHeadlessShell = !remoteInstance && !options.newHeadless;
+
+            if (isHeadlessShell && initialFileContent.length > maxResponseBytes) {
+                req.continue();
+                return true;
             }
 
+            req.respond({
+                status: 200,
+                contentType: 'text/html',
+                headers: { 'Content-Security-Policy': sandboxWithoutPopups },
+                body: initialFileContent,
+            });
+            return true;
+        };
+
+        const blockLocalFile = (req) => {
+            if (!blockLocalFileAccess || !req.url().startsWith('file:')) return false;
             req.abort();
             return true;
         };
@@ -230,8 +391,8 @@ const callChrome = async pup => {
 
         const blockDomain = (req) => {
             if (!hasItems(options.blockDomains)) return false;
-            const hostname = URLParse(req.url()).hostname;
-            if (!options.blockDomains.includes(hostname)) return false;
+            const hostname = normalizeHostname(parseUrl(req.url())?.hostname ?? '');
+            if (!options.blockDomains.map(normalizeHostname).includes(hostname)) return false;
             req.abort();
             return true;
         };
@@ -245,18 +406,31 @@ const callChrome = async pup => {
         };
 
         const blockRedirect = (req) => {
-            if (!options.disableRedirects) return false;
-            if (!req.isNavigationRequest() || !req.redirectChain().length) return false;
-            req.abort();
-            return true;
+            if (!options.disableRedirects || !req.isNavigationRequest()) return false;
+
+            const isHttpRedirect = req.redirectChain().length > 0;
+
+            if (isHttpRedirect) {
+                req.abort();
+                return true;
+            }
+
+            const isRedirectByPage = isMainFrameNavigation(req) && req !== initialRequest && !isInteracting;
+
+            if (isRedirectByPage) {
+                // With this reason Chrome keeps showing the current page instead of an error.
+                req.abort('aborted');
+                return true;
+            }
+
+            return false;
         };
 
         const buildHeaders = (req) => {
             const headers = req.headers();
-            if (hasKeys(options.extraNavigationHTTPHeaders) && req.isNavigationRequest()) {
-                return { ...headers, ...options.extraNavigationHTTPHeaders };
-            }
-            return headers;
+            if (!hasKeys(options.extraNavigationHTTPHeaders)) return headers;
+            if (!req.isNavigationRequest() || !isSameSite(req.url())) return headers;
+            return { ...headers, ...options.extraNavigationHTTPHeaders };
         };
 
         const respondWithPageContent = (req, headers) => {
@@ -270,12 +444,20 @@ const callChrome = async pup => {
         // `headers`. extraNavigationHTTPHeaders does not apply to postParams (pre-existing).
         const continueWithPostParams = (req) => {
             if (!request.postParams) return false;
-            const queryString = Object.entries(request.postParams)
-                .map(([key, value]) => `${key}=${value}`)
-                .join('&');
+
+            // Chrome repeats the POST request itself after a 307 or 308 redirect.
+            const isRepeated = req.redirectChain()[0] === initialRequest && req.method() === 'POST';
+
+            if (req !== initialRequest && !isRepeated) return false;
+
+            if (isRepeated && !isSameSite(req.url())) {
+                req.abort();
+                return true;
+            }
+
             req.continue({
                 method: "POST",
-                postData: queryString,
+                postData: new URLSearchParams(Object.entries(request.postParams)).toString(),
                 headers: {
                     ...req.headers(),
                     "Content-Type": "application/x-www-form-urlencoded",
@@ -291,8 +473,13 @@ const callChrome = async pup => {
         page.on('request', (req) => {
             captureUrl(req);
 
+            if (!initialRequest && isMainFrameNavigation(req)) {
+                initialRequest = req;
+            }
+
             if (!needsInterception) return;
 
+            if (respondWithInitialFile(req)) return;
             if (blockLocalFile(req)) return;
             if (blockImage(req)) return;
             if (blockDomain(req)) return;
@@ -308,16 +495,16 @@ const callChrome = async pup => {
         });
 
         page.on('console', (message) =>
-            consoleMessages.push({
+            collect(consoleMessages, {
                 type: message.type(),
                 message: message.text(),
                 location: message.location(),
                 stackTrace: message.stackTrace(),
-            })
+            }, 100000)
         );
 
         page.on('pageerror', (msg) => {
-            pageErrors.push({
+            collect(pageErrors, {
                 name: msg?.name || 'unknown error',
                 message: msg?.message || msg?.toString() || 'null'
             });
@@ -326,7 +513,7 @@ const callChrome = async pup => {
         page.on('response', function (response) {
             const frame = response.request().frame();
             if (response.request().isNavigationRequest() && frame && frame.parentFrame() === null) {
-                redirectHistory.push({
+                collect(redirectHistory, {
                     url: response.request().url(),
                     status: response.status(),
                     reason: response.statusText(),
@@ -338,7 +525,7 @@ const callChrome = async pup => {
                 return;
             }
 
-            failedRequests.push({
+            collect(failedRequests, {
                 status: response.status(),
                 url: response.url(),
             });
@@ -377,7 +564,13 @@ const callChrome = async pup => {
         }
 
         if (options.authentication) {
-            await page.authenticate(options.authentication);
+            if (needsInterception) {
+                // Puppeteer also answers login requests when it intercepts requests. Turn that off,
+                // so only our own handler answers them.
+                await page._client().send('Fetch.enable', { handleAuthRequests: false, patterns: [{ urlPattern: '*' }] });
+            }
+
+            await authenticate(await page.createCDPSession(), options.authentication);
         }
 
         if (options.cookies) {
@@ -419,6 +612,15 @@ const callChrome = async pup => {
                 }
             });
         }
+
+        // The developer may want to submit a form or follow a link, so that is not seen as a redirect.
+        isInteracting = !!(
+            options.types ||
+            options.selects ||
+            options.clicks ||
+            options.locatorClicks ||
+            options.addScriptTag
+        );
 
         if (options.types) {
             for (const typeOptions of options.types) {

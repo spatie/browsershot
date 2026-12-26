@@ -3,7 +3,7 @@ title: Requirements
 weight: 3
 ---
 
-This package requires Node 22.0 (LTS) or higher and the Puppeteer Node library (v23.0 or higher).
+This package requires Node 22.0 (LTS) or higher and the Puppeteer Node library (v23.9 or higher).
 
 ### Installing puppeteer on MacOS
 
@@ -66,6 +66,8 @@ you can set it using the `setIncludePath` method.
 Browsershot::html('Foo')
     ->setIncludePath('$PATH:/usr/local/bin')
 ```
+
+Environment variables such as `$PATH` and `$HOME` are replaced. Other shell syntax is not supported.
 
 Setting the include path can be useful in cases where `node` and `npm` can not be found automatically.
 

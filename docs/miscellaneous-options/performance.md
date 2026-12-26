@@ -14,3 +14,5 @@ Browsershot
     ->disableCaptureURLs()
 ;
 ```
+
+Addresses are cut off after 10,000 characters. At most 10,000 addresses, or 2 MB in total, are captured.
